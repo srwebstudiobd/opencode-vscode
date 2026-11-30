@@ -183,9 +183,11 @@ export class WorkerTab {
         }
         return
       }
-      case "stopWorker": {
-        // Only this worker itself, never another session. The controller checks that it is a child of the open session.
-        if (action.sessionID !== this.sessionID) return
+      case "stopWorker":
+      case "stopShell": {
+        // Only this worker itself, never another session. The controller checks that it is a child of the open session
+        // (for a command: that the shell belongs to it or to the open session).
+        if (action.type === "stopWorker" && action.sessionID !== this.sessionID) return
         await this.controller.dispatch(action)
         // The controller shows its own errors on its own state; this tab has its own error line.
         const failed = this.controller.snapshot().error

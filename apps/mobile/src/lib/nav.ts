@@ -68,6 +68,8 @@ const base = (keys: () => number, servers: boolean): Entry[] => (servers ? [{ ke
 
 /** The stack for "open this session of this project". */
 export function stackForSession(directory: string, keys: () => number, sessionID?: string, servers = false, title?: string): Entry[] {
+  // A folder-wide question (an MCP tool's permission prompt) has no session: its folder's chat shows it.
+  if (sessionID === "global") sessionID = undefined
   return [...base(keys, servers), { key: keys(), screen: { kind: "chat", directory, sessionID, title } }]
 }
 

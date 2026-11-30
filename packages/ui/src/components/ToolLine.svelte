@@ -17,6 +17,7 @@
   import PermissionPrompt from "./PermissionPrompt.svelte"
   import ShellBlock from "./ShellBlock.svelte"
   import StopWorkerButton from "./StopWorkerButton.svelte"
+  import StopShellButton from "./StopShellButton.svelte"
 
   let { tool, cwd, permission, defaultOpen, settings }: { tool: ToolItem; cwd: string; permission?: PermissionRequest; defaultOpen: boolean; settings: ViewSettings } = $props()
   const store = useStore()
@@ -122,6 +123,7 @@
       >
     {/if}
     {#if isWorker && childID && workerStatus === "running" && !view.readOnly()}<StopWorkerButton sessionID={childID} running />{/if}
+    {#if isShell && active && shellID && !open}<StopShellButton {shellID} running={active} />{/if}
     {#if permission}<PermissionPrompt request={permission} />{/if}
   </div>
 
@@ -143,7 +145,20 @@
           </div>
         {/each}
       {:else if isShell}
-        <ShellBlock {command} output={tool.output ?? ""} {workdir} directory={cwd} {exit} {active} created={tool.created} completed={tool.completed} {shellID} title={line.target} {fontFamily} />
+        <ShellBlock
+          {command}
+          output={tool.output ?? ""}
+          {workdir}
+          directory={cwd}
+          {exit}
+          {active}
+          created={tool.created}
+          completed={tool.completed}
+          {shellID}
+          title={line.target}
+          {fontFamily}
+          stoppable
+        />
       {:else if isWorker}
         {#if tool.output}<pre class="out mono">{headLines(tool.output, 14)}</pre>{/if}
       {:else if tool.name === "question"}

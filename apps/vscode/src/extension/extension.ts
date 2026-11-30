@@ -1,5 +1,5 @@
 import * as vscode from "vscode"
-import { Controller } from "@occ/core/controller"
+import { Controller, GLOBAL_FORM } from "@occ/core/controller"
 import type { EventEnvelope } from "@occ/core/api"
 import { FolderRegistry, folderStorageKey, type FolderEntry } from "@occ/core/folders"
 import { NotificationEngine } from "@occ/core/notifications/engine"
@@ -164,10 +164,13 @@ export function activate(context: vscode.ExtensionContext): void {
   }
   const runNotice = async (cmd: NoticeCommand) => {
     if (cmd.type === "open") {
-      // A notice can belong to a folder the view is not showing: switch first, then open the session there.
-      const controller = folders.activateForSession(cmd.sessionID, cmd.directory)
+      // A notice can belong to a folder the view is not showing: switch first, then open the session there. A
+      // folder-wide question (an MCP tool asking for permission) has no session: its folder's chat shows it.
+      const global = cmd.sessionID === GLOBAL_FORM
+      if (global && cmd.directory) folders.setActive(cmd.directory)
+      const controller = global ? undefined : folders.activateForSession(cmd.sessionID, cmd.directory)
       await vscode.commands.executeCommand(`${VIEW_ID}.focus`)
-      await controller.open(cmd.sessionID)
+      await controller?.open(cmd.sessionID)
     } else {
       const controller = folders.controllerAt(cmd.directory ?? "") ?? folders.forSession(cmd.sessionID)
       await controller.dispatch({ type: "permission", sessionID: cmd.sessionID, requestID: cmd.requestID, decision: cmd.decision })

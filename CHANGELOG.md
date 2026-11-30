@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.26 (preview)
+
+- **MCP tool permission prompts work.** A prompt such as "Allow opencode to use search_threads?" (a form OpenCode asks for a whole folder, not one session) now shows in the folder's chat and Submit answers it, instead of failing with "Form not found". Its notification opens the folder's chat rather than an empty chat of its own. A question the server no longer has leaves the screen, and Submit can be clicked again after a failed reply. This applies to the VS Code extension and the Android app.
+- **Stop a running command from the chat.** A shell command the agent is running has a Stop button: on its row, and in the terminal block's bar when the row is open. Only that command stops; the agent's turn goes on, sees the command as stopped and can try something else. Commands of the open session's subagents can be stopped too. This applies to the VS Code extension and the Android app.
+
 ## 0.3.25 (preview)
 
 - **Copy a message.** A copy button sits on every prompt bubble (on hover) and after every answer, next to its time. An answer is copied as Markdown, without the tool steps. This applies to the VS Code extension and the Android app.

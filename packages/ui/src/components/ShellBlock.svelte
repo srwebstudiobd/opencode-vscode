@@ -4,6 +4,7 @@
   import { plural } from "@occ/core/format"
   import { useStore, useTranscript } from "../context"
   import Codicon from "./Codicon.svelte"
+  import StopShellButton from "./StopShellButton.svelte"
 
   type Props = {
     command: string
@@ -18,8 +19,10 @@
     shellID?: string
     title?: string
     fontFamily: string
+    /** Offer Stop while the command runs (off in a read-only view that is not allowed to stop it). */
+    stoppable?: boolean
   }
-  let { command, output, workdir, directory, exit, active, created, completed, shellID, title, fontFamily }: Props = $props()
+  let { command, output, workdir, directory, exit, active, created, completed, shellID, title, fontFamily, stoppable = false }: Props = $props()
 
   const store = useStore()
   const view = useTranscript()
@@ -66,6 +69,7 @@
       <span class="badge" class:ok={exit === 0} class:bad={exit !== 0}>{exit === 0 ? "✓" : "✗"} {exit}</span>
     {/if}
     {#if model.duration}<span class="muted dur">{model.duration}</span>{/if}
+    {#if active && shellID && stoppable}<StopShellButton {shellID} running={active} variant="label" />{/if}
     <button class="act" onclick={copy} title="Copy the command and its output" aria-label="Copy command and output">
       <Codicon name={copied === "done" ? "check" : "copy"} /><span>{copied === "done" ? "Copied" : copied === "failed" ? "Copy failed" : "Copy"}</span>
     </button>

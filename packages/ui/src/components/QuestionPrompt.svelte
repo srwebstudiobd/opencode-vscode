@@ -46,6 +46,11 @@
     void tick().then(() => focusGuarded(root))
   })
 
+  // A reply that failed (the error banner shows why) leaves the form on screen: let the user try again.
+  $effect(() => {
+    if (store.state?.error) busy = false
+  })
+
   const fields = $derived(visibleFields(form.fields as FormField[], answers))
   const at = $derived(clampStep(step, fields.length))
   const field = $derived(fields[at])

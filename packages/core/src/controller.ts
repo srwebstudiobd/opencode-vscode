@@ -67,6 +67,8 @@ export const QUEUED_NOT_REMOVED = "Could not remove this message; it may already
 /** Shown when the check after a cancel failed, so nobody knows what became of the prompt. */
 export const QUEUED_UNKNOWN = "Could not check whether this message was removed. Try again."
 const LAST_SESSION_KEY = "lastSession"
+/** The `sessionID` of a form that belongs to a folder rather than a session (an MCP tool's permission prompt). */
+export const GLOBAL_FORM = "global"
 /** How long a deliberate (quiet) reconnect may keep the last connection state on screen. */
 export const RESUME_QUIET_MS = 5000
 const HIDDEN_WORKERS_KEY = "hiddenWorkers"
@@ -105,6 +107,11 @@ export class Controller {
   private opening?: string
   private permissions = new Map<string, PermissionRequest[]>()
   private forms = new Map<string, FormInfo[]>()
+  /**
+   * Forms not tied to a session (`sessionID: "global"`), such as an MCP tool's permission prompt. They belong to a
+   * folder, not a chat: every session of the folder shows them, and the reply names the folder in a header.
+   */
+  private globalForms: FormInfo[] = []
   private readonly feed = new SessionFeed(
     (immediate) => (immediate ? this.emitNow() : this.emit()),
     (m) => {
@@ -216,7 +223,7 @@ export class Controller {
       view: this.feed.view,
       loadingView: this.feed.loading,
       permissions: id ? (this.permissions.get(id) ?? []) : [],
-      form: id ? this.forms.get(id)?.[0] : undefined,
+      form: this.currentForm(),
       agents: this.agents,
       models: this.models,
       providers: this.providers,
@@ -865,13 +872,21 @@ export class Controller {
         changed = true
         break
       case "form.created":
-        if (d.form) {
+        if (d.form?.sessionID === GLOBAL_FORM) {
+          this.globalForms = [...this.globalForms.filter((f) => f.id !== d.form.id), d.form as FormInfo]
+          changed = true
+        } else if (d.form) {
           this.forms.set(d.form.sessionID, [...(this.forms.get(d.form.sessionID) ?? []).filter((f) => f.id !== d.form.id), d.form as FormInfo])
           changed = true
         }
         break
       case "form.replied":
       case "form.cancelled":
+        if (d.sessionID === GLOBAL_FORM) {
+          this.globalForms = this.globalForms.filter((f) => f.id !== d.id)
+          changed = true
+          break
+        }
         this.forms.set(
           d.sessionID,
           (this.forms.get(d.sessionID) ?? []).filter((f) => f.id !== d.id),
@@ -1084,7 +1099,8 @@ export class Controller {
     this.permissions = new Map()
     for (const p of perms.data) this.permissions.set(p.sessionID, [...(this.permissions.get(p.sessionID) ?? []), p])
     this.forms = new Map()
-    for (const f of forms.data) this.forms.set(f.sessionID, [...(this.forms.get(f.sessionID) ?? []), f])
+    this.globalForms = forms.data.filter((f) => f.sessionID === GLOBAL_FORM)
+    for (const f of forms.data) if (f.sessionID !== GLOBAL_FORM) this.forms.set(f.sessionID, [...(this.forms.get(f.sessionID) ?? []), f])
   }
 
   /**
@@ -1260,6 +1276,8 @@ export class Controller {
           return await this.stop()
         case "stopWorker":
           return await this.stopWorker(action.sessionID)
+        case "stopShell":
+          return await this.stopShell(action.shellID)
         case "queued":
           return await this.queuedAction(action.inboxID, action.op)
         case "rename":
@@ -1306,12 +1324,12 @@ export class Controller {
           return
         case "formReply": {
           const form = this.currentForm()
-          if (form) await this.need().session.form.reply({ sessionID: form.sessionID, formID: form.id, answer: action.answer })
+          if (form) await this.settleForm(form, () => this.need().session.form.reply({ sessionID: form.sessionID, formID: form.id, answer: action.answer }, this.formOptions(form)))
           return
         }
         case "formCancel": {
           const form = this.currentForm()
-          if (form) await this.need().session.form.cancel({ sessionID: form.sessionID, formID: form.id })
+          if (form) await this.settleForm(form, () => this.need().session.form.cancel({ sessionID: form.sessionID, formID: form.id }, this.formOptions(form)))
           return
         }
         case "toggleArchived":
@@ -1337,9 +1355,34 @@ export class Controller {
     return this.client
   }
 
+  /** The current session's own question first, else a folder-wide one (an MCP tool asking for permission). */
   private currentForm(): FormInfo | undefined {
     const id = this.currentSessionID
-    return id ? this.forms.get(id)?.[0] : undefined
+    return (id ? this.forms.get(id)?.[0] : undefined) ?? this.globalForms[0]
+  }
+
+  /** A global form lives in a folder, not a session: the server finds it only with the folder in this header. */
+  private formOptions(form: FormInfo): { headers: Record<string, string> } | undefined {
+    return form.sessionID === GLOBAL_FORM ? { headers: { "x-opencode-directory": encodeURIComponent(this.dir) } } : undefined
+  }
+
+  /**
+   * Send a reply or a cancel. A form the server no longer has (answered elsewhere, or expired) is dropped here, so the
+   * prompt does not stay on screen with a Submit that can never succeed.
+   */
+  private async settleForm(form: FormInfo, send: () => Promise<unknown>): Promise<void> {
+    try {
+      await send()
+    } catch (e) {
+      if (!isGone(e)) throw e
+    }
+    if (form.sessionID === GLOBAL_FORM) this.globalForms = this.globalForms.filter((f) => f.id !== form.id)
+    else
+      this.forms.set(
+        form.sessionID,
+        (this.forms.get(form.sessionID) ?? []).filter((f) => f.id !== form.id),
+      )
+    this.emitNow()
   }
 
   async open(id: string): Promise<void> {
@@ -1775,6 +1818,26 @@ export class Controller {
       return
     }
     await this.need().session.interrupt({ sessionID })
+  }
+
+  /**
+   * Stop one running command. Only a shell of the current session or of one of its workers is removed, never an
+   * arbitrary shell id. A shell the server no longer has is not running either way: that is not an error.
+   */
+  private async stopShell(shellID: string): Promise<void> {
+    const current = this.currentSessionID
+    const owner = this.shellSessionOf(shellID) ?? (await this.shellSessionID(shellID))
+    const ours = !!current && !!owner && (owner === current || this.children.get(owner)?.parentID === current)
+    if (!ours) {
+      this.error = "This command belongs to a session that is not open here, so it cannot be stopped from this view."
+      this.emitNow()
+      return
+    }
+    try {
+      await this.need().shell.remove({ id: shellID, location: this.locationOf(owner) })
+    } catch (e) {
+      if (!isGone(e) && !/not found/i.test(message(e))) throw e
+    }
   }
 
   private async pickAgent(agent: string): Promise<void> {
