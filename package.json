@@ -1,20 +1,16 @@
 {
   "name": "opencode-workspace",
   "private": true,
-  "description": "Bun workspace for the OpenCode (unofficial) clients: packages/core, packages/ui, apps/vscode, apps/mobile. See docs/monorepo.md.",
+  "description": "Bun workspace for OpenCode (unofficial) for VS Code: packages/core, packages/ui, apps/vscode. See docs/monorepo.md.",
   "workspaces": [
     "packages/*",
-    "apps/*",
-    "plugins/*"
+    "apps/*"
   ],
   "scripts": {
     "build": "bun run --cwd apps/vscode build",
     "watch": "bun run --cwd apps/vscode watch",
-    "typecheck": "bun run --cwd packages/core typecheck && bun run --cwd packages/ui typecheck && bun run --cwd apps/vscode typecheck && bun run --cwd apps/mobile typecheck && bun run --cwd plugins/opencode-push typecheck",
-    "mobile:build": "bun run --cwd apps/mobile build",
-    "mobile:apk": "bun run --cwd apps/mobile apk",
+    "typecheck": "bun run --cwd packages/core typecheck && bun run --cwd packages/ui typecheck && bun run --cwd apps/vscode typecheck",
     "test": "bun test test/unit",
-    "test:plugin": "bun run --cwd plugins/opencode-push test",
     "test:host": "bun run --cwd apps/vscode test:host",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

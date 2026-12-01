@@ -2,4 +2,4 @@ blank_issues_enabled: false
 contact_links:
   - name: OpenCode server, CLI or official plugin
     url: https://github.com/anomalyco/opencode/issues
-    about: Bugs in the OpenCode server, CLI or its own plugins belong in the OpenCode repository. This project only holds the unofficial clients.
+    about: Bugs in the OpenCode server, CLI or its own plugins belong in the OpenCode repository. This project only holds the unofficial VS Code extension and its voice companion.

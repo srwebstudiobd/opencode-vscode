@@ -46,15 +46,6 @@ Everything below runs from the repo root. The extensions live in `apps/vscode/`;
 
 5. On `dev`: commit (`Release X.Y.Z`), tag `vX.Y.Z`. Then merge `dev` into `main` with `--no-ff` (`Merge dev: release X.Y.Z`) and push `main`, `dev` and the tag. `main` only ever receives these release merges (see [AGENTS.md](../AGENTS.md)).
 
-## Android app (beta pre-release)
-
-The Android app (`apps/mobile`) is never part of the vsix; it is published as an APK on GitHub Releases, marked as a pre-release.
-
-1. Bump `version` in `apps/mobile/package.json` and `versionName`/`versionCode` in `apps/mobile/android/app/build.gradle` (versions end in `-beta` while the app is a preview).
-2. Load the signing password: `set -a; . ./.env; set +a` (`ANDROID_KEYSTORE_PASSWORD`). The release keystore lives outside the repo (default `~/.config/occ-android/release.jks`, override with `ANDROID_KEYSTORE_PATH`; key alias `opencode-mobile`). Without the password the release build is unsigned.
-3. `cd apps/mobile && bun run android:sync && cd android && ./gradlew assembleRelease`, then check the APK: `apksigner verify --print-certs` shows the release certificate, `aapt dump badging` shows the version.
-4. Tag `mobile-vX.Y.Z-beta` on `dev`, push it, and create the release with `gh release create mobile-vX.Y.Z-beta <apk> --prerelease --latest=false`. The notes say beta, unofficial and not affiliated, how to install and pair, and list the APK's SHA-256 and the certificate fingerprint.
-
 ## Test builds (never published)
 
 To try a build on another computer (for example Windows) before a release:
@@ -68,26 +59,9 @@ bun run package -- --test 11
 - Files (in `apps/vscode/`): `opencode-unofficial-0.3.7-test.11.vsix` and `opencode-voice-0.3.7-test.11.vsix` (install the main one with **Extensions: Install from VSIX…**; it installs the companion by itself). `apps/vscode/package.json` and `apps/vscode/companion/package.json` are restored afterwards, so the working tree stays clean.
 - **Never publish a test build.** `bun run publish:*` only reads `opencode-vscode.vsix` and `opencode-voice.vsix`, which a test build does not write; do not pass a test vsix to `vsce publish` or `ovsx publish` by hand.
 
-### Android app
-
-The APK gets a second identity, so it installs **next to** the released app instead of replacing it:
-
-```bash
-set -a; . ./.env; set +a            # ANDROID_KEYSTORE_PASSWORD
-cd apps/mobile
-bun run apk:test -- -PtestBuild=19  # everything after -- goes to Gradle
-```
-
-- Id `dev.srwebstudio.opencode.test`, name **OpenCode TEST 19** (launcher, activity title and the ongoing "watching your servers" notification), version `0.2.2-beta-test.19` (`<versionName>-test.<n>`). The number is the build counter; bump it for each new test build, as with the VS Code test builds.
-- Signed with the same release key as the normal build, so it behaves like a release build (without `ANDROID_KEYSTORE_PASSWORD` it stays unsigned, as usual).
-- File: `apps/mobile/android/app/build/outputs/apk/release/opencode-mobile-0.2.2-beta-test.19.apk`. The normal release keeps its default `app-release.apk`.
-- The two apps are independent: own data, service, alarms and notifications. Broadcast actions are built from the real package name and the FileProvider authority follows the id. The `opencode-mobile://` deep link is the same in both, so a link from outside the app shows a chooser; a notification always opens the app that posted it.
-- **Never publish a test build.** A test build writes `opencode-mobile-<versionName>-test.<n>.apk` and removes `app-release.apk` from the output folder. Build the release again (`./gradlew assembleRelease`, no property) before the release step, and never upload a `*-test.*.apk` by hand.
-- Uninstalling one does not touch the other: `adb uninstall dev.srwebstudio.opencode.test`.
-
 ## Listing (done)
 
 - **Name:** `sst-dev.opencode` ("opencode") and `sst-dev.opencode-v2` ("OpenCode Beta") are the official extensions, and "OpenCode" belongs to the OpenCode team. This one is "OpenCode (unofficial)", with a disclaimer at the top of the README and the companion's README.
 - **Listing:** 128×128 PNG icon (the Marketplace does not accept SVG), README with the `opencode` CLI requirement, CHANGELOG, `repository`/`bugs`/`homepage` in `package.json`, and a LICENSE file.
 - **Repo:** `sr-web-studio/opencode-vscode` is public (since 0.3.5).
-- **CI:** `.github/workflows/ci.yml` runs typecheck, unit tests, formatting, the Android Gradle tests and the plugin tests on every push and pull request. Publishing stays a local, manual step with the tokens in `.env`; no release secret is stored in the repository.
+- **CI:** `.github/workflows/ci.yml` runs typecheck, unit tests, build and formatting on every push and pull request. Publishing stays a local, manual step with the tokens in `.env`; no release secret is stored in the repository.

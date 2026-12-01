@@ -12,7 +12,7 @@ type Known = { projectID: string; name?: string }
  *
  * The authoritative project id of a folder comes from `location.get`, not from `project.list`: the server can hold
  * several project records for one canonical path, and only one of them is the folder's project. Names then come from
- * `project.list` by that id. A `project.updated` event (a rename in the browser UI or on the phone) updates the name
+ * `project.list` by that id. A `project.updated` event (a rename in the browser UI) updates the name
  * live, and a reconnect refetches everything.
  *
  * No `vscode` import, so the lookup rules are unit-tested with a small fake client.

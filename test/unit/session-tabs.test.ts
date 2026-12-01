@@ -35,8 +35,6 @@ import {
 } from "@occ/core/session-tabs"
 import { isTabCheckAnswer, isTabCheckRequest } from "@occ/core/tab-check"
 import { NO_STORAGE, REMEMBER_MS, TABS_KEY, TabListCore, type Schedule, type TabStorage } from "@occ/core/tab-list"
-import { emptyOverview, toOverviewSession } from "../../apps/mobile/src/lib/overview"
-import { overviewCatalog, tabsKey } from "../../apps/mobile/src/lib/tab-catalog"
 
 const tab = (id: string, directory = "/work/app", over: Partial<SessionTab> = {}): SessionTab => ({ id, directory, ...over })
 
@@ -502,24 +500,6 @@ describe("catalogs", () => {
     const other: FolderSessions = { directory: "/w/api", sessions: [s("b")], running: [], waiting: [], workerRunning: {}, loaded: true }
     expect([...new ChatTabCatalog().build(app, [other], 0).listed].sort()).toEqual(["a", "b", "z"])
   })
-
-  test("phone: the drawer's sessions, archived ones left out of the list but counted as listed", () => {
-    const s = (id: string, directory: string, updated: number, archived?: number): SessionInfo =>
-      ({ id, title: id.toUpperCase(), location: { directory }, time: { created: 1, updated, archived } }) as SessionInfo
-    const data = { ...emptyOverview(), sessions: [s("a", "/w/app", 5), s("b", "/w/api", 9), s("c", "/w/app", 7, 8)].map(toOverviewSession) }
-    const catalog = overviewCatalog(data, {}, false, 10)
-    expect(catalog.sessions.map((row: TabSession) => [row.id, row.project])).toEqual([
-      ["b", "api"],
-      ["a", "app"],
-    ])
-    expect([...catalog.listed].sort()).toEqual(["a", "b", "c"])
-    expect(overviewCatalog(undefined, {}, false, 10)).toEqual({ sessions: [], listed: new Set(), loading: true })
-  })
-
-  test("the phone keeps one tab list per server profile", () => {
-    expect(tabsKey("p1")).toBe("occ.tabs.p1")
-    expect(tabsKey("p1")).not.toBe(tabsKey("p2"))
-  })
 })
 
 // Guards on the markup that no unit test can reach without a DOM.
@@ -538,7 +518,7 @@ describe("guards", () => {
     expect(menu).not.toContain(`role="option"`)
   })
 
-  test("a tab does not use the global link class (link colour, and the phone pads chat links to 44px)", () => {
+  test("a tab does not use the global link class", () => {
     expect(readFileSync("packages/ui/src/components/SessionTabs.svelte", "utf8")).not.toMatch(/class="link"|^\s*\.link\b/m)
   })
 })

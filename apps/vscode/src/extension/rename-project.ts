@@ -41,7 +41,7 @@ export async function renameProjectCommand(deps: RenameProjectDeps, directory?: 
     const current = project.name ?? fallback
     const value = await vscode.window.showInputBox({
       title: "Rename OpenCode Project",
-      prompt: `The name OpenCode shows for this project in the browser UI and on the phone. Leave it empty to use the folder name again. Up to ${MAX_PROJECT_NAME} characters.`,
+      prompt: `The name OpenCode shows for this project in the browser UI. Leave it empty to use the folder name again. Up to ${MAX_PROJECT_NAME} characters.`,
       value: current,
       valueSelection: [0, current.length],
       validateInput: (input) => {

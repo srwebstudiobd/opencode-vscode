@@ -1,12 +1,11 @@
 import { describe, expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 
-// The picker is shared by the VS Code webview and the Android app, and the bug was pure layout: a long agent
-// description made the popover wider than the prompt column. A browser test would prove it once; these checks keep
-// the contract that fixes it (a width bound to the container, a clamped second line) from being undone.
+// The bug was pure layout: a long agent description made the popover wider than the prompt column.
+// A browser test would prove it once; these checks keep the contract that fixes it (a width bound to the container,
+// a clamped second line) from being undone.
 const source = readFileSync("packages/ui/src/components/AgentModelPicker.svelte", "utf8")
 const css = source.slice(source.indexOf("<style>"), source.lastIndexOf("</style>"))
-const mobile = readFileSync("apps/mobile/src/mobile.css", "utf8")
 const desktop = readFileSync("packages/ui/src/app.css", "utf8")
 const changelog = readFileSync("CHANGELOG.md", "utf8")
 
@@ -52,10 +51,8 @@ describe("agent picker width", () => {
     expect(description).toBeGreaterThan(name)
   })
 
-  test("rows keep a finger-sized height on the phone and a dense one in the editor", () => {
-    // The shared defaults are the desktop sizes; the Android stylesheet raises the same variable.
+  test("rows keep a dense height in the editor", () => {
     expect(desktop).toContain("--oc-popup-row: 24px")
-    expect(mobile).toContain("--oc-popup-row: 48px")
   })
 })
 

@@ -1,14 +1,12 @@
 # Security policy
 
-These clients talk to an OpenCode server with a password, keep that password in the editor's or the phone's secure storage, and the Android app runs a background notification service. Please treat anything in that path as security-sensitive.
+This extension talks to an OpenCode server with a password and keeps that password (and optional voice API keys) in VS Code's `SecretStorage`. Please treat anything in that path as security-sensitive.
 
 ## Supported versions
 
 | Component | Supported |
 | --- | --- |
 | VS Code extension (and the Voice companion) | the latest release |
-| Android app | the latest beta release |
-| `opencode-push` plugin | the version in `dev` |
 
 Older releases are not patched; update to the latest one first.
 
@@ -23,12 +21,9 @@ Include the affected component and version, the platform, the steps to reproduce
 ## In scope
 
 - Storage, transmission and logging of the OpenCode server password and API keys.
-- The pairing flow between the VS Code extension and the Android app (pairing link contents, how the phone stores the result).
-- The Android notification service (`apps/mobile/android/.../notify/`): the event stream, its HTTP transport and what it writes to notifications or logs.
-- The `opencode-push` plugin: the ntfy topic and what it sends.
-- Anything that lets a web page, another app or another user on the network read a stored credential or act on the server without the user's intent.
+- Anything that lets a webview, a web page or another user on the network read a stored credential or act on the server without the user's intent.
 
-Out of scope: vulnerabilities in the OpenCode server itself (report those to the [OpenCode project](https://github.com/anomalyco/opencode)), and issues that require an already-compromised machine or a rooted device.
+Out of scope: vulnerabilities in the OpenCode server itself (report those to the [OpenCode project](https://github.com/anomalyco/opencode)), and issues that require an already-compromised machine.
 
 ## What to expect
 

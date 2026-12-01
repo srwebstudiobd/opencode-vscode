@@ -14,7 +14,6 @@ import { HostActions } from "./host"
 import { MinWidth } from "./min-width"
 import { createMcpHost } from "./mcp"
 import { VscodeNotifier } from "./notifier"
-import { pairMobileCommand } from "./pair-mobile"
 import { ProjectNames } from "./project-names"
 import { renameProjectCommand } from "./rename-project"
 import { affectsConnection, affectsView, readConnectionSettings, readEnhanceRules, readNotificationSettings, readTerminalSettings, readViewSettings } from "./settings"
@@ -97,7 +96,7 @@ export function activate(context: vscode.ExtensionContext): void {
   })
   folders.sync(folderEntries())
   // OpenCode's own project names for the folder dropdown and the chat header. Fetched on connect and on a folder add,
-  // and kept current by `project.updated`, so a rename in the browser UI or on the phone shows here live.
+  // and kept current by `project.updated`, so a rename in the browser UI shows here live.
   const projectNames = new ProjectNames(folders, (line) => output.debug(line))
   applyProjectEvent = (ev) => projectNames.apply(ev)
   context.globalState.setKeysForSync([PINS_KEY, ENHANCE_MODEL_KEY])
@@ -306,13 +305,6 @@ export function activate(context: vscode.ExtensionContext): void {
     // The sessions pane's pencil passes that folder's directory.
     vscode.commands.registerCommand("opencode.renameProject", (arg?: unknown) => renameProject(directoryArg(arg))),
     vscode.commands.registerCommand("opencode.reconnect", () => start()),
-    vscode.commands.registerCommand("opencode.pairMobileDevice", () =>
-      pairMobileCommand({
-        client: () => (folders.active.snapshot().connection.status === "connected" ? folders.active.api : undefined),
-        windowUrl: () => folders.active.snapshot().connection.url,
-        log: (line) => output.info(line),
-      }),
-    ),
     voice,
     vscode.commands.registerCommand("opencode.voice.setKey", () => voice.setKey()),
     vscode.commands.registerCommand("opencode.voice.clearKey", () => voice.clearKey()),

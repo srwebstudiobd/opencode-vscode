@@ -8,13 +8,10 @@ out/
 .env
 .env.*
 !.env.example
-google-play-key.json
-# Signing material and store credentials never live in the repo
+# Signing material and credentials never live in the repo
 *.jks
 *.keystore
 *service-account*.json
-*.apk
-*.aab
 # Local editor settings and agent scratch output
 .vscode/settings.json
 agent-reports/

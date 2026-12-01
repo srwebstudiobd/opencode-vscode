@@ -1,11 +1,11 @@
 name: Bug report
-description: Something in the clients does not work as expected.
+description: Something in the extension does not work as expected.
 title: "[Bug]: "
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for the report. This repository holds the unofficial clients (VS Code extension, OpenCode Voice, Android app, `opencode-push` plugin).
+        Thanks for the report. This repository holds the unofficial VS Code extension and the OpenCode Voice companion.
         Remove passwords, tokens and private addresses from logs before pasting them.
   - type: dropdown
     id: component
@@ -14,16 +14,14 @@ body:
       options:
         - VS Code extension
         - OpenCode Voice (companion)
-        - Android app
-        - opencode-push plugin
     validations:
       required: true
   - type: input
     id: client-version
     attributes:
-      label: Client version
-      description: The extension or app version. For the plugin, the version in its `package.json` or the commit you run.
-      placeholder: 0.3.10 / 0.2.2-beta
+      label: Extension version
+      description: The extension version shown in VS Code.
+      placeholder: 0.3.26
     validations:
       required: true
   - type: input
@@ -38,7 +36,7 @@ body:
     id: os
     attributes:
       label: Operating system
-      placeholder: Windows 11, macOS 15, Ubuntu 24.04, Android 15
+      placeholder: Windows 11, macOS 15, Ubuntu 24.04
     validations:
       required: true
   - type: textarea
@@ -52,7 +50,7 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: The OpenCode output channel (VS Code) or the relevant `adb logcat` lines (Android). Remove passwords, tokens and private addresses.
+      description: The OpenCode or OpenCode Voice output channel in VS Code. Remove passwords, tokens and private addresses.
       render: text
     validations:
       required: false
@@ -63,5 +61,5 @@ body:
       options:
         - label: I removed passwords, tokens and private addresses from logs.
           required: true
-        - label: This is a bug in a client, not in the OpenCode server itself.
+        - label: This is a bug in the extension, not in the OpenCode server itself.
           required: false

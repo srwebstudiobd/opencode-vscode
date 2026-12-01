@@ -13,7 +13,7 @@ const imports = (file: string) => [...readFileSync(file, "utf8").matchAll(/(?:fr
 const NODE_BUILTINS = new Set(["fs", "path", "os", "child_process", "crypto", "zlib", "stream", "events", "buffer", "util", "net", "http", "https", "url"])
 const usesNode = (i: string) => i.startsWith("node:") || NODE_BUILTINS.has(i.split("/")[0]!)
 
-/** core and ui must run in a browser webview (VS Code today, a Capacitor WebView later). */
+/** core and ui must run in a browser webview. */
 describe("code boundaries", () => {
   for (const dir of ["packages/core/src", "packages/ui/src"]) {
     const files = walk(dir).filter((f) => /\.(ts|svelte)$/.test(f))

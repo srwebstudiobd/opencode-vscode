@@ -592,9 +592,7 @@ describe("sessions pane wiring", () => {
     expect(host).not.toContain("@occ/core/delete-session")
   })
 
-  test("the pane is a VS Code capability: the phone never renders it", async () => {
-    const mobile = await import("../../apps/mobile/src/lib/bridge")
-    expect(mobile.MOBILE_CAPABILITIES.sessionsPane).toBe(false)
+  test("the pane is gated on the sessionsPane capability", () => {
     expect(vscodeBridge).toContain("capabilities: { sessionsPane: true }")
     expect(app).toContain(`store.bridge.capabilities?.sessionsPane !== false`)
     expect(app).toContain("paneAvailable && paneOpen")
@@ -629,15 +627,12 @@ describe("sessions pane wiring", () => {
     expect(pane).toContain(`<span class="text">New session</span>`)
   })
 
-  test("the pane and the drawer show running workers with the shared label and icon", () => {
+  test("the pane shows running workers with the shared label and icon", () => {
     expect(protocol).toContain("workerRunning: Record<string, number>")
     expect(view).toContain("workerRunning: summary?.workerRunning ?? {}")
     expect(pane).toContain(`<Codicon name="organization" />`)
     expect(pane).toContain("workerLabel(row.workers)")
     expect(pane).toContain("workerLabel(project.workers)")
-    const drawer = readFileSync("apps/mobile/src/components/Drawer.svelte", "utf8")
-    expect(drawer).toContain(`<Codicon name="organization" />`)
-    expect(drawer).toContain("workerLabel(session.workers)")
   })
 
   test("a project shows its folder, its status beside it, and its count only while collapsed", () => {

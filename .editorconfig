@@ -15,16 +15,5 @@ indent_size = 2
 # Markdown line breaks are meaningful in some dialects; keep the text as written.
 trim_trailing_whitespace = false
 
-[*.java]
-# The Android sources are written with two-space indentation.
-indent_size = 2
-
-[*.xml]
-# Android resources follow the Android Studio template.
-indent_size = 4
-
-[*.gradle]
-indent_size = 4
-
 [Makefile]
 indent_style = tab

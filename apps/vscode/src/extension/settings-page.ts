@@ -23,7 +23,6 @@ const SETTINGS_SECTION = "opencode"
 const ENHANCE_MODEL_KEY = "opencode.enhanceModel"
 const COMPANION_ID = "sr-web-studio.opencode-voice"
 const COMPANION_PING = "opencode.companion.ping"
-const MOBILE_SETUP_URL = "https://github.com/sr-web-studio/opencode-vscode/blob/main/docs/mobile-setup.md"
 const SECRET_KEYS = { serverPassword: "opencode.serverPassword", sonioxKey: "opencode.voice.sonioxKey" } as const
 
 /** Companion commands, mirrored from `companion/package.json`; shown only when the companion is installed. */
@@ -69,20 +68,11 @@ const ACTIONS: ActionRow[] = [
   {
     id: "renameProject",
     label: "Rename project…",
-    description: "Change the name OpenCode shows for the chat view's workspace folder, in the browser UI and on the phone. This never renames the folder on disk or changes OpenCode config.",
+    description: "Change the name OpenCode shows for the chat view's workspace folder in its browser UI. This never renames the folder on disk or changes OpenCode config.",
     command: "opencode.renameProject",
     icon: "edit",
     button: "Rename…",
     group: "Project",
-  },
-  {
-    id: "pairMobile",
-    label: "Pair mobile device…",
-    description: "Show a QR code and link for the OpenCode (unofficial) Android app.",
-    command: "opencode.pairMobileDevice",
-    icon: "device-mobile",
-    button: "Pair…",
-    group: "Quick actions",
   },
   {
     id: "reconnect",
@@ -218,7 +208,6 @@ export function registerSettingsPage(context: vscode.ExtensionContext): vscode.D
         links: [
           { label: "Marketplace", url: `https://marketplace.visualstudio.com/items?itemName=${context.extension.id}`, description: "Reviews, versions and the changelog." },
           { label: "GitHub issues", url: "https://github.com/sr-web-studio/opencode-vscode/issues", description: "Report a bug or ask for a feature." },
-          { label: "Mobile app setup", url: MOBILE_SETUP_URL, description: "Pair the Android app with this computer." },
         ],
         note: "OpenCode (unofficial) is an independent client for the OpenCode server. It is not affiliated with, endorsed by or supported by the OpenCode team.",
       },

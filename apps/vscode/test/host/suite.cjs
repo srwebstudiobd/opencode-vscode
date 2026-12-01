@@ -20,7 +20,6 @@ exports.run = async function run() {
     "opencode.setCliPath",
     "opencode.openGlobalConfig",
     "opencode.deleteSession",
-    "opencode.pairMobileDevice",
     "opencode.toggleSessions",
   ]) {
     assert.ok(commands.includes(id), `command ${id} is registered`)

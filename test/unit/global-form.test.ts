@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test"
 import { Controller } from "@occ/core/controller"
-import { stackForSession } from "../../apps/mobile/src/lib/nav"
 
 /**
  * A form with `sessionID: "global"` (an MCP tool's permission prompt) belongs to a folder, not a session. It shows in
@@ -90,11 +89,5 @@ describe("a folder-wide (global) form", () => {
     const ctl = await ready([globalForm(), { id: "frm_s", sessionID: "ses_a", title: "Q", fields: [] }])
     expect(ctl.snapshot().form?.id).toBe("frm_s")
     expect(ctl.snapshot().waiting).toEqual(["ses_a"])
-  })
-
-  test("a phone notification for it opens the folder's chat, not a session called global", () => {
-    let k = 0
-    const stack = stackForSession("/w", () => ++k, "global")
-    expect(stack.at(-1)?.screen).toMatchObject({ kind: "chat", directory: "/w", sessionID: undefined })
   })
 })

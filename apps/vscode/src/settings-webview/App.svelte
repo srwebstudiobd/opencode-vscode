@@ -32,7 +32,7 @@
   const companionCommands = $derived((settings?.companion.commands ?? []).filter((row) => matchesQuery(`${row.label} ${row.description}`, query)))
   const aboutLinks = $derived((settings?.about.links ?? []).filter((link) => matchesQuery(`${link.label} ${link.description ?? ""}`, query)))
   const companionVisible = $derived(!!settings && (!query.trim() || matchesQuery("Voice companion microphone log downloaded languages attention", query) || companionCommands.length > 0))
-  const aboutVisible = $derived(!!settings && (!query.trim() || matchesQuery("About version marketplace GitHub issues mobile setup unofficial", query) || aboutLinks.length > 0))
+  const aboutVisible = $derived(!!settings && (!query.trim() || matchesQuery("About version marketplace GitHub issues unofficial", query) || aboutLinks.length > 0))
   const hasAccess = $derived(secrets.length > 0 || actions.length > 0)
 
   const nav: NavItem[] = $derived.by(() => {

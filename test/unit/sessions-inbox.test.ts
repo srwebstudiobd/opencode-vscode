@@ -195,30 +195,25 @@ describe("inbox height", () => {
     expect(stepInboxHeight(470, 1, 600)).toBe(474)
   })
 
-  test("the phone measures from its own finger-sized rows", () => {
-    // An inbox row carries the project line, so it is 59 px; the drawer passes exactly these numbers.
-    const phone = { ...INBOX_SIZING, row: 59, header: 48, sash: 48 }
-    expect(inboxDefaultHeight(phone)).toBe(343)
-    expect(inboxMinHeight(phone)).toBe(166)
-    expect(inboxHeightRange(608, phone)).toEqual({ min: 166, max: 440 })
-    expect(clampInboxHeight(1000, 608, phone)).toBe(440)
+  test("custom sizing scales the heights proportionally", () => {
+    const custom = { ...INBOX_SIZING, row: 59, header: 48, sash: 48 }
+    expect(inboxDefaultHeight(custom)).toBe(343)
+    expect(inboxMinHeight(custom)).toBe(166)
+    expect(inboxHeightRange(608, custom)).toEqual({ min: 166, max: 440 })
+    expect(clampInboxHeight(1000, 608, custom)).toBe(440)
   })
 })
 
 describe("inbox wiring", () => {
   const pane = readFileSync("packages/ui/src/components/SessionsPane.svelte", "utf8")
   const inbox = readFileSync("packages/ui/src/components/SessionsInbox.svelte", "utf8")
-  const drawer = readFileSync("apps/mobile/src/components/Drawer.svelte", "utf8")
-  const prefs = readFileSync("apps/mobile/src/lib/drawer-prefs.ts", "utf8")
   const changelog = readFileSync("CHANGELOG.md", "utf8")
 
-  test("both hosts draw the same core answer and freeze it while open", () => {
-    for (const host of [pane, drawer]) {
-      expect(host).toContain("buildInbox(inboxCandidates(")
-      expect(host).toContain("showInbox(")
-      expect(host).toContain("freezeInbox(inboxRows)")
-      expect(host).toContain("applyInboxOrder(")
-    }
+  test("the sessions pane draws the core answer and freezes it while open", () => {
+    expect(pane).toContain("buildInbox(inboxCandidates(")
+    expect(pane).toContain("showInbox(")
+    expect(pane).toContain("freezeInbox(inboxRows)")
+    expect(pane).toContain("applyInboxOrder(")
   })
 
   test("the editor remembers the height and the collapse in the webview state", () => {
@@ -251,8 +246,6 @@ describe("inbox wiring", () => {
     expect(inbox).toContain("height: var(--oc-inbox-height)")
     expect(inbox).not.toContain("max-height: var(--oc-inbox-height)")
     expect(inbox).toMatch(/\.inbox\.collapsed \{\s*height: auto;/)
-    expect(drawer).not.toContain("max-height: var(--oc-inbox-height)")
-    expect(drawer).toContain(`class="inbox" class:collapsed={inboxCollapsed}`)
     expect(inbox).toContain("{@render row(entry)}")
   })
 
@@ -264,33 +257,8 @@ describe("inbox wiring", () => {
     expect(inbox).toContain(".inbox :global(.row .icon.del) {")
   })
 
-  test("the phone remembers the height per app and the collapse per server", () => {
-    expect(prefs).toContain(`export const INBOX_HEIGHT_KEY = "occ.drawer.inboxHeight"`)
-    expect(prefs).toContain("return `occ.drawer.inbox.${profileID}`")
-    expect(drawer).toContain('inboxCollapsedKey(model.profile?.id ?? "")')
-    expect(drawer).toContain("setInboxHeight(inboxPending)")
-    expect(drawer).toContain("localStorage.setItem(INBOX_HEIGHT_KEY, serializeInboxHeight(inboxHeightWanted))")
-    expect(drawer).toContain("bind:clientHeight={drawerHeight}")
-    expect(drawer).toContain("bind:clientHeight={headHeight}")
-    expect(drawer).toContain("bind:clientHeight={searchHeight}")
-    expect(drawer).toContain("bind:clientHeight={footHeight}")
-  })
-
-  test("the phone's handle is a finger-sized target that does not scroll the list", () => {
-    expect(drawer).toContain("height: var(--touch)")
-    expect(drawer).toContain("touch-action: none")
-    expect(drawer).toContain("const PHONE_INBOX: InboxSizing")
-    expect(drawer).toContain("sash: 48")
-    expect(drawer).toContain("ondblclick={resetInboxHeight}")
-    expect(drawer).toContain("aria-valuemin={inboxHeightRange(listArea, PHONE_INBOX).min}")
-    // A collapsed section has no handle to drag.
-    expect(drawer).toMatch(/\{#if !inboxCollapsed\}[\s\S]*?class="isash"[\s\S]*?\{\/if\}/)
-  })
-
-  test("the row says its project, on both hosts", () => {
+  test("the row says its project", () => {
     expect(pane).toContain(`{#if row.project}<span class="proj" title={row.project}>{row.project}</span>{/if}`)
-    expect(drawer).toContain(`{#if project}<span class="proj">{project}</span>{/if}`)
-    expect(drawer).toContain("{@render sessionRow(session, session.directory, session.project)}")
   })
 
   test("the changelog announces it in a section newer than 0.3.19", () => {

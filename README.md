@@ -10,20 +10,13 @@ A chat panel for [OpenCode](https://opencode.ai) V2 in the VS Code sidebar. Your
 
 <p align="center"><em>The OpenCode panel in VS Code.</em></p>
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/sr-web-studio/opencode-vscode/main/docs/images/mobile-sessions.png" width="260" alt="Drawer with every project and its sessions in the Android app">
-  <img src="https://raw.githubusercontent.com/sr-web-studio/opencode-vscode/main/docs/images/mobile-chat.png" width="260" alt="Chat with an agent in the Android app">
-</p>
-
-<p align="center"><em>The Android app (beta) connected to the same OpenCode server.</em></p>
-
 ## Why I built this
 
-I'm a big OpenCode fan. I run OpenCode as a service on a machine that is on 24/7, so I can open my sessions from anywhere, my laptop or my phone, and pick each one up exactly where it is, even hours later.
+I'm a big OpenCode fan. I run OpenCode as a service on a machine that is on 24/7, so I can open my sessions from anywhere and pick each one up exactly where it is, even hours later.
 
 What I badly missed was the VS Code editor around it: opening files, native diffs, the terminal, all next to the chat. So I built this extension for myself, and it now helps me every day. Maybe it helps you too.
 
-I'm also working on an Android app with the same UI, for the same always-on setup. It is **not part of this extension**: it is a separate app, available as a **beta** from Google Play testing or [GitHub Releases](https://github.com/sr-web-studio/opencode-vscode/releases) (see [Android app (beta)](#android-app-beta)).
+> **Mobile app retired:** The former unofficial Android app and `opencode-push` plugin have been retired in favour of OpenCode's official mobile app ([opencode.ai/mobile](https://opencode.ai/mobile)). This repository continues active development of the VS Code extension and OpenCode Voice companion.
 
 **Preview:** this is an early release. Please report problems in [Issues](https://github.com/sr-web-studio/opencode-vscode/issues).
 
@@ -40,7 +33,6 @@ I'm also working on an Android app with the same UI, for the same always-on setu
 - **Slash commands** in the prompt box (`/compact`, `/undo`, `/fork`, `/export`, `/skills`, your own commands) and an **MCP servers** panel (`/mcps`) to check status, switch servers on or off and sign in.
 - **Enhance prompt:** the sparkle button in the prompt box polishes a dictated or rough message (grammar, spelling, punctuation, sentence structure, speech-to-text slips) or rewrites it as a detailed, well-structured prompt for the agent. Undo puts the original back until you edit or send. It is one stateless call: only the prompt text is sent, never files, images or session history, and the session's agent and model are untouched. The model it uses is chosen in the button's menu (the server's default by default).
 - **Delete a session** you no longer need (trash icon in the sessions pane, or **OpenCode: Delete Session…**): only stopped sessions, only after you confirm. It is deleted on the server for every client, with its workers. The extension never deletes anything on its own.
-- **Pair your phone** with **OpenCode: Pair Mobile Device…**: choose the address of the OpenCode server that your phone can reach (Wi-Fi/LAN or Tailscale; the picker lists the server's addresses, never the phone's), then scan the QR code in the new panel with the [Android app (beta)](#android-app-beta). The code is one-time and expires after 5 minutes; nothing is sent to the internet. See [Connect the Android app](https://github.com/sr-web-studio/opencode-vscode/blob/main/docs/mobile-setup.md).
 - **Notifications** when OpenCode needs you or finishes work.
 - **Voice input**: speak into the prompt box. Free and offline on your own computer (one multilingual model for English and about 28 other languages, Bangla as an optional pack), or Soniox with your own key for mixed languages and many more. See [Voice input](#voice-input).
 
@@ -77,7 +69,7 @@ Open Settings and search for **OpenCode**:
 | `opencode.cliPath` | Path to `opencode`. Empty: `PATH`, then `~/.opencode/bin`. |
 | **OpenCode: Open Global Config** (command; on the OpenCode Settings page, "Edit config" in the MCP panel) | Opens your global OpenCode config (`~/.config/opencode/opencode.jsonc` or `.json`, or under `XDG_CONFIG_HOME` / `OPENCODE_CONFIG_DIR`) in an editor so you can edit it yourself. If there is none it asks before creating one. If `opencode.serverUrl` points at another computer, it tells you the config lives there. The extension never edits it. |
 | **OpenCode: Open Project Config** (command; on the OpenCode Settings page) | Opens the active workspace folder's own OpenCode config: `opencode.jsonc` or `.json` in the folder, or `.opencode/opencode.jsonc` or `.json` (a `.opencode` file wins over the direct one, as in OpenCode). If the folder has none it asks before creating `opencode.jsonc` there. If `opencode.serverUrl` points at another computer, it tells you the config lives there. The extension never edits it. |
-| **OpenCode: Rename Project** (command; in the sessions pane and on the OpenCode Settings page) | Changes the name OpenCode shows for the chat view's workspace folder in its browser UI and on the phone. With several folders open, each project group in the pane shows the name and its pencil renames that folder's project. A name set in the browser UI or on the phone shows up here live. This only changes the project's display name on the OpenCode server: it never renames the folder on disk and never edits OpenCode config. |
+| **OpenCode: Rename Project** (command; in the sessions pane and on the OpenCode Settings page) | Changes the name OpenCode shows for the chat view's workspace folder in its browser UI. With several folders open, each project group in the pane shows the name and its pencil renames that folder's project. A name set in the browser UI shows up here live. This only changes the project's display name on the OpenCode server: it never renames the folder on disk and never edits OpenCode config. |
 | `opencode.transcript.*` | Fold finished steps, expand tool details, reasoning display, font size. |
 | `opencode.todo.defaultExpanded` | Show the task list expanded. |
 | `opencode.notifications.*` | Which events notify you, and whether to notify while the window is focused. With the OpenCode Voice companion, an unfocused window also flashes its taskbar button (`os`: `auto`/`off`). |
@@ -89,23 +81,11 @@ Open Settings and search for **OpenCode**:
 | `opencode.voice.languages`, `opencode.voice.model` | Languages and model for the Soniox engine. |
 | **OpenCode: Toggle Sessions** (title bar of the chat view, or the first button of the session tabs) | Opens or closes the sessions list inside the chat. It is the only session list in the editor (the old dropdowns are gone): it lists the open folder's sessions, or with several folders open one collapsible group per project (the active folder expanded, with a folder icon and its session count, sessions indented under it), the ones that need you or are running first and then the newest. Each row and project header carries its status icon and words (needs your answer, running, failed, new reply, read) and an unread count; a project's own status stays at the end of its header, so a collapsed project still shows it. A session whose turn finished but whose workers still run shows a worker icon and "Worker running" without moving. Each project header has a `+` that starts a new session in that folder, and a single-folder window has a **New session** row at the top. Click a session to open it in its folder, use the row's pencil (or F2) to rename it and its trash to delete it (after the usual confirmation), the pencil on a project to rename it, the archive button to show or hide archived sessions, and the search to filter. Rows stay in place while the pane is open; the next open sorts again. Drag the handle on its right edge to resize the list, double-click it to go back to the default, or focus it and use Left/Right (Shift for larger steps); the width is remembered per window, and the chat always keeps a usable width of its own. On a narrow view the list overlays the chat and closes after you pick a session. |
 
-## Android app (beta)
-
-A separate Android app, **OpenCode (unofficial)** for phones, keeps every project and its sessions in one drawer on the same OpenCode server, with chat, diffs, command output and notifications when a session needs you or finishes. Each project shows a folder icon and its status at the end of the header, its sessions sit under it, a project's `+` starts a new session there, and a session whose workers still run says so on a second line. Under the app bar the chat shows the same session tabs as the extension, with finger-sized tabs, the drawer behind the first button and the open tabs remembered per server.
-
-- **Not shipped with this extension.** Installing the extension never installs anything on your phone. The app is a separate install.
-- **Beta on Google Play.** Join the [testers group](https://groups.google.com/g/opencode-unofficial-testers), then open the [testing page](https://play.google.com/apps/testing/dev.srwebstudio.opencode), choose **Become a tester** and install the app from [Google Play](https://play.google.com/store/apps/details?id=dev.srwebstudio.opencode). Updates arrive through the Play Store. The Play app and the GitHub APK are signed differently: uninstall one before installing the other.
-- **Or the APK from GitHub.** Download it from the latest `mobile-v…-beta` pre-release on [GitHub Releases](https://github.com/sr-web-studio/opencode-vscode/releases) and install it on your phone (Android 7.0 or newer; allow installing apps from your browser or file manager).
-- **Connect:** the phone needs an OpenCode server that listens on your network with a password. Then run **OpenCode: Pair Mobile Device…** in VS Code and scan the QR code in the app, or type the computer's address and the server password.
-- **Setup guide:** [Connect the Android app to your OpenCode server](https://github.com/sr-web-studio/opencode-vscode/blob/main/docs/mobile-setup.md) — run the server, find its address, firewall and Tailscale, troubleshooting, security.
-- **Privacy:** the app talks only to your server. The [privacy policy](https://github.com/sr-web-studio/opencode-vscode/blob/main/docs/privacy.md) says what it keeps on the phone, what it sends, and the one Google component (the QR scanner) that reports diagnostics to Google.
-- Like the extension, it is not affiliated with the OpenCode team.
-
 ## Privacy
 
 - The extension talks only to your OpenCode server. For voice input it also downloads the on-device engine once (npm registry and Hugging Face), or talks to Soniox when you choose that engine.
 - Audio is recorded only while the mic button is on. With the `local` engine it never leaves your computer. Your Soniox key stays in VS Code's secret storage; the recorder receives a key that expires after two minutes, one per recording.
-- No telemetry.
+- **Main VS Code extension (`sr-web-studio.opencode-unofficial`)** and **OpenCode Voice (`sr-web-studio.opencode-voice`)** are covered by this policy. See [Privacy policy](https://github.com/sr-web-studio/opencode-vscode/blob/main/docs/privacy.md) for details.
 
 ## Development
 
