@@ -32,6 +32,8 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
   private lastState?: AppState
   /** The per-folder summaries last posted, so a refresh carries only the folders whose list changed. */
   private lastFolderSessions?: FolderSessions[]
+  /** Coalesces rapid double-clicks on Refresh into one in-flight pass. */
+  private refreshPromise?: Promise<void>
   private readonly subs: vscode.Disposable[] = []
   private readonly offActive: () => void
   private readonly offChange: () => void
@@ -42,6 +44,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
     private readonly folders: FolderRegistry<Controller>,
     private readonly host: HostActions,
     private readonly minWidth: MinWidth,
+    private readonly onRefresh?: () => Promise<void> | void,
   ) {
     this.offActive = folders.onActive(() => this.bind())
     this.offChange = folders.onChange(() => this.bind())
@@ -268,10 +271,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
       }
       return
     }
-    // The sessions pane's refresh: re-post what the controllers already hold, never a server call.
+    // The sessions pane's refresh: re-resolve locations/projectIDs, refresh every folder's sessions, and re-post state.
     if (m.request.type === "refreshSessions") {
-      this.postState()
-      this.postFolderSessions()
+      await this.refreshAllSessions()
       return
     }
     // A session of any folder: switch the chat to its folder first, like a notification click does.
@@ -297,6 +299,25 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
       return
     }
     await this.host.handle(m.request, this.surfaceFor(this.folders.active))
+  }
+
+  private async refreshAllSessions(): Promise<void> {
+    if (this.refreshPromise) return this.refreshPromise
+    const run = (async () => {
+      const client = this.folders.connectedClient
+      if (client) {
+        await Promise.all(this.folders.controllers().map((controller) => controller.refreshSessions({ unscopedFallback: true })))
+        await this.onRefresh?.()
+      }
+      this.postState()
+      this.postFolderSessions()
+    })()
+    this.refreshPromise = run
+    try {
+      await run
+    } finally {
+      if (this.refreshPromise === run) this.refreshPromise = undefined
+    }
   }
 
   /**

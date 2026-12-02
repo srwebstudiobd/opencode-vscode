@@ -26,6 +26,8 @@ export type FolderController = {
   isWaiting(): boolean
   open(id: string): Promise<void>
   dispatch(action: Action): Promise<void>
+  /** Re-resolve server location/project and reload session lists for this folder. */
+  refreshSessions?(opts?: { unscopedFallback?: boolean }): Promise<void>
   /** The chat view shows this folder (or not): only the folder on screen loads its transcript at startup. */
   setActive(active: boolean): void
 }

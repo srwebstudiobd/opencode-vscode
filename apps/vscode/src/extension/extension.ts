@@ -52,6 +52,7 @@ export function activate(context: vscode.ExtensionContext): void {
    * `project.updated` reaches every controller (the event has no location); one handler applies it to the folder list.
    */
   let applyProjectEvent: (ev: EventEnvelope) => void = () => {}
+  let syncProjectID: (directory: string, projectID: string) => void = () => {}
   /*
    * One controller per workspace folder, all attached to the same server connection, so sessions, notifications,
    * workers and background shells of every folder keep working. The chat view is bound to the active one.
@@ -74,6 +75,7 @@ export function activate(context: vscode.ExtensionContext): void {
           applyProjectEvent(ev)
           void engine.handle(ev).catch((e: unknown) => output.debug(`Notification engine failed on ${ev.type}: ${e instanceof Error ? e.message : String(e)}`))
         },
+        onProjectID: (projectID) => syncProjectID(entry.directory, projectID),
         // Pins follow the user across windows and machines (Settings Sync keys), and never touch OpenCode config.
         pins: {
           get: () => context.globalState.get<string[]>(PINS_KEY, []),
@@ -97,8 +99,13 @@ export function activate(context: vscode.ExtensionContext): void {
   folders.sync(folderEntries())
   // OpenCode's own project names for the folder dropdown and the chat header. Fetched on connect and on a folder add,
   // and kept current by `project.updated`, so a rename in the browser UI shows here live.
-  const projectNames = new ProjectNames(folders, (line) => output.debug(line))
+  const projectNames = new ProjectNames(
+    folders,
+    (line) => output.debug(line),
+    (directory) => folders.controllerAt(directory)?.getProjectID(),
+  )
   applyProjectEvent = (ev) => projectNames.apply(ev)
+  syncProjectID = (directory, projectID) => void projectNames.syncProjectID(folders.connectedClient, directory, projectID)
   context.globalState.setKeysForSync([PINS_KEY, ENHANCE_MODEL_KEY])
 
   // `provider` is created below; dictation text is only posted after a recording starts, long after activation.
@@ -140,7 +147,9 @@ export function activate(context: vscode.ExtensionContext): void {
   terminals = new ShellTerminals(folders, readTerminalSettings)
   workers = new WorkerPanels(context.extensionUri, folders, () => host)
   const minWidth = new MinWidth((line) => output.debug(line))
-  const provider = new ChatViewProvider(context.extensionUri, folders, host, minWidth)
+  const provider = new ChatViewProvider(context.extensionUri, folders, host, minWidth, () =>
+    folders.connectedClient ? projectNames.refresh(folders.connectedClient, folders.directories()) : undefined,
+  )
 
   /* ---------------------------------------------------------- notifications */
   const lookupSession = async (id: string) => {

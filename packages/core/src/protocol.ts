@@ -310,7 +310,7 @@ export type HostRequest =
    * comes from the row, so a row that moved folders in the meantime cannot rename the wrong session.
    */
   | { type: "renameSession"; sessionID: string; directory: string; title: string }
-  /** The sessions pane's refresh: re-post the lists the controllers already hold, never a server call. */
+  /** The sessions pane's refresh: re-resolve locations/sessions from the server and re-post the lists. */
   | { type: "refreshSessions" }
   | { type: "openExternal"; url: string }
   | { type: "setCliPath" }

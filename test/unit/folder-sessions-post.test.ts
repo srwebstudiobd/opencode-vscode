@@ -317,3 +317,101 @@ describe("the chat view is looked at only while its window has focus", () => {
     expect(windowListenersDisposed).toBeGreaterThan(0)
   })
 })
+
+describe("sessions pane refresh triggers per-folder session refresh without location.reload", () => {
+  test("refreshSessions never calls location.reload, refreshes every controller with unscopedFallback, calls onRefresh, and posts updates", async () => {
+    const events: string[] = []
+    const lists: Record<string, FolderSession[]> = { "/a": [row("a1")], "/b": [row("b1")] }
+    const makeCtl = (dir: string) => ({
+      ...controller(dir, () => summary(dir, lists[dir]!)),
+      refreshSessions: async (opts?: { unscopedFallback?: boolean }) => {
+        events.push(`refresh:${dir}:${opts?.unscopedFallback === true}`)
+        lists[dir] = [...lists[dir]!, row(`${dir.slice(1)}2`, 5)]
+      },
+    })
+    const folders = [
+      { directory: "/a", controller: makeCtl("/a") },
+      { directory: "/b", controller: makeCtl("/b") },
+    ]
+    const reg = {
+      ...registry(folders),
+      connectedClient: {
+        location: {
+          reload: async () => {
+            events.push("location.reload")
+          },
+        },
+      },
+    }
+    const posted: unknown[] = []
+    const provider = new ChatViewProvider({ path: "/ext" } as never, reg as never, {} as never, { noteVisible() {} } as never, async () => {
+      events.push("onRefresh")
+    })
+    ;(provider as unknown as { view: unknown }).view = {
+      visible: true,
+      webview: { postMessage: (m: unknown) => (posted.push(m), Promise.resolve(true)) },
+    }
+    await (provider as unknown as { onMessage(m: unknown): Promise<void> }).onMessage({ type: "host", request: { type: "refreshSessions" } })
+    expect(events).not.toContain("location.reload")
+    expect(events).toContain("refresh:/a:true")
+    expect(events).toContain("refresh:/b:true")
+    expect(events.at(-1)).toBe("onRefresh")
+    expect(posted.some((m: any) => m.type === "state")).toBe(true)
+    expect(posted.some((m: any) => m.type === "folderSessions")).toBe(true)
+  })
+
+  test("refreshSessions coalesces rapid double-clicks into one in-flight refresh", async () => {
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    let refreshCount = 0
+    const ctl = {
+      ...controller("/a", () => summary("/a", [row("a1")])),
+      refreshSessions: async () => {
+        refreshCount++
+        await gate
+      },
+    }
+    const reg = {
+      ...registry([{ directory: "/a", controller: ctl }]),
+      connectedClient: {},
+    }
+    const provider = new ChatViewProvider({ path: "/ext" } as never, reg as never, {} as never, { noteVisible() {} } as never)
+    ;(provider as unknown as { view: unknown }).view = {
+      visible: true,
+      webview: { postMessage: () => Promise.resolve(true) },
+    }
+    const first = (provider as unknown as { onMessage(m: unknown): Promise<void> }).onMessage({ type: "host", request: { type: "refreshSessions" } })
+    const second = (provider as unknown as { onMessage(m: unknown): Promise<void> }).onMessage({ type: "host", request: { type: "refreshSessions" } })
+    release()
+    await Promise.all([first, second])
+    expect(refreshCount).toBe(1)
+
+    // Subsequent click after completion starts a fresh refresh.
+    await (provider as unknown as { onMessage(m: unknown): Promise<void> }).onMessage({ type: "host", request: { type: "refreshSessions" } })
+    expect(refreshCount).toBe(2)
+  })
+
+  test("refreshSessions still re-posts cached state when disconnected", async () => {
+    let onRefreshCalls = 0
+    const posted: Array<{ type: string }> = []
+    const ctl = controller("/a", () => summary("/a", [row("a1")]))
+    const reg = {
+      ...registry([
+        { directory: "/a", controller: ctl },
+        { directory: "/b", controller: controller("/b", () => summary("/b", [row("b1")])) },
+      ]),
+      connectedClient: undefined,
+    }
+    const provider = new ChatViewProvider({ path: "/ext" } as never, reg as never, {} as never, { noteVisible() {} } as never, () => {
+      onRefreshCalls++
+    })
+    ;(provider as unknown as { view: unknown }).view = {
+      visible: true,
+      webview: { postMessage: (m: { type: string }) => (posted.push(m), Promise.resolve(true)) },
+    }
+    await (provider as unknown as { onMessage(m: unknown): Promise<void> }).onMessage({ type: "host", request: { type: "refreshSessions" } })
+    expect(onRefreshCalls).toBe(0)
+    expect(posted.some((m) => m.type === "state")).toBe(true)
+    expect(posted.some((m) => m.type === "folderSessions")).toBe(true)
+  })
+})

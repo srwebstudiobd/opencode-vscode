@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.28 (preview)
+
+- **Sessions stay visible after Git project changes.** Running `git init`, adding or changing `origin`, or rewriting the root commit while VS Code is open no longer hides a folder's sessions or pins the project name to the old project id. Refreshing the sessions pane re-fetches sessions by both project id and folder path and syncs updated project names without disrupting other running folders.
+
 ## 0.3.27 (preview)
 
 - **Retired the unofficial Android app, mobile pairing and `opencode-push` plugin.** Removed the unofficial Android app, the `OpenCode: Pair Mobile Device…` command and the `opencode-push` server plugin in favour of OpenCode's official mobile app (<https://opencode.ai/mobile>). Active development continues on the VS Code extension and OpenCode Voice companion.

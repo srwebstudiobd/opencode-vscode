@@ -48,6 +48,8 @@ export type ControllerOptions = {
   syncStaggerMs?: number
   /** Diagnostics for the output channel. Never given secrets or message text. */
   log?: (line: string) => void
+  /** Called whenever this folder's resolved OpenCode `projectID` changes (location sync, session list, or `session.moved`). */
+  onProjectID?: (projectID: string) => void
   /** The pause before a transcript load is retried. Tests replace it, so a retry does not cost a real second. */
   sleep?: (ms: number) => Promise<void>
   /** What `/mcps` needs from the machine we run on: open a browser, forward a port, ask for a code, confirm. */
@@ -62,6 +64,8 @@ export type Observer = {
 }
 
 const EMIT_MS = 30
+/** Coalesce bursts of `session.moved` events (e.g. git init / remote change migrating sessions) into one list reload. */
+export const SESSION_MOVED_MS = 100
 /** Shown when the server still holds a queued prompt after a cancel. */
 export const QUEUED_NOT_REMOVED = "Could not remove this message; it may already be on its way to the agent."
 /** Shown when the check after a cancel failed, so nobody knows what became of the prompt. */
@@ -176,6 +180,13 @@ export class Controller {
   private serverDirectory?: string
   /** The server's project of this folder. Session lists use it: it matches every spelling of the folder. */
   private projectID?: string
+  /** The last `project.id` returned by `location.get`, so stale `location.get` responses cannot revert an adopted `projectID`. */
+  private lastLocationProjectID?: string
+  private loadSessionsSeq = 0
+  private movedTimer?: ReturnType<typeof setTimeout>
+  private movedPending = false
+  private movedRunning = false
+  private movedEpoch = 0
 
   /** Workers the user removed from the panel, per parent session. Only this list changes; server sessions are untouched. */
   private hidden: HiddenWorkers
@@ -423,6 +434,11 @@ export class Controller {
     return this.opts.directory
   }
 
+  /** The currently resolved OpenCode `projectID` for this folder, if known. */
+  getProjectID(): string | undefined {
+    return this.projectID
+  }
+
   /** A session this folder lists is executing. Cheap enough for the folder dropdown. */
   isBusy(): boolean {
     for (const id of this.running) if (this.listsSession(id)) return true
@@ -626,6 +642,11 @@ export class Controller {
     this.enhanceAbort = undefined
     this.enhance = undefined
     this.reloads.cancel()
+    this.cancelMovedRefresh()
+    this.loadSessionsSeq++
+    this.serverDirectory = undefined
+    this.projectID = undefined
+    this.lastLocationProjectID = undefined
     this.client = undefined
     this.mcp.reset()
   }
@@ -679,7 +700,14 @@ export class Controller {
       // per folder at the same instant. The connection shows as connected meanwhile.
       const stagger = this.active ? 0 : (this.opts.syncStaggerMs ?? 0)
       if (stagger > 0) await new Promise((r) => setTimeout(r, stagger))
-      await this.sync()
+      await this.sync({ force: true })
+      return
+    }
+    if (ev.type === "location.shutdown") {
+      if (ev.location?.directory && !this.isListed(ev.location.directory)) return
+      const stagger = this.active ? 0 : (this.opts.syncStaggerMs ?? 0)
+      if (stagger > 0) await new Promise((r) => setTimeout(r, stagger))
+      await this.sync({ force: true })
       return
     }
     if (!this.belongs(ev)) return
@@ -704,6 +732,9 @@ export class Controller {
   private belongs(ev: EventEnvelope): boolean {
     const d = ev.data ?? {}
     const id = d.sessionID ?? d.form?.sessionID
+    if (ev.type === "session.moved") {
+      return (typeof id === "string" && this.listsSession(id)) || this.isListed(d.location?.directory)
+    }
     if (id && this.listsSession(id)) return true
     // A worker this window has not listed yet: its `session.created` names the parent it belongs to.
     if ((ev.type === "session.created" || ev.type === "session.forked") && typeof d.parentID === "string" && this.listsSession(d.parentID)) return true
@@ -801,6 +832,33 @@ export class Controller {
         await this.loadSessions()
         changed = true
         break
+      case "session.moved": {
+        const targetDir: string | undefined = d.location?.directory ?? ev.location?.directory
+        const listedTarget = this.isListed(targetDir)
+        const listedSession = !!sessionID && this.listsSession(sessionID)
+        if (!listedTarget && !listedSession) break
+        const isFolderRoot = sameDirectory(targetDir, this.dir) || sameDirectory(targetDir, this.opts.directory)
+        if (isFolderRoot && typeof d.projectID === "string" && d.projectID) {
+          this.setProjectID(d.projectID, "session.moved")
+        }
+        if (sessionID && listedTarget) {
+          const patch = (s: SessionInfo): SessionInfo =>
+            s.id === sessionID
+              ? {
+                  ...s,
+                  ...(typeof d.projectID === "string" && d.projectID ? { projectID: d.projectID } : {}),
+                  ...(d.location?.directory ? { location: { ...s.location, directory: d.location.directory } } : {}),
+                }
+              : s
+          this.sessions = this.sessions.map(patch)
+          this.archived = this.archived.map(patch)
+          const child = this.children.get(sessionID)
+          if (child) this.children.set(sessionID, patch(child))
+          changed = true
+        }
+        this.scheduleMovedRefresh()
+        break
+      }
       case "session.viewed": {
         // Any client opened the session: its last turn is seen everywhere. `updated` does not move.
         const idle = typeof d.idle === "number" ? d.idle : undefined
@@ -928,17 +986,18 @@ export class Controller {
   /* ----------------------------------------------------------------- sync */
 
   /** Events are live-only, so everything that can change while disconnected is refetched. */
-  async sync(): Promise<void> {
+  async sync(opts: { force?: boolean; unscopedFallback?: boolean } = {}): Promise<void> {
     const client = this.client
     if (!client) return
     try {
-      await this.resolveDirectory(client)
+      await this.resolveDirectory(client, opts.force ?? false)
       this.catalog.invalidateCommands()
       this.catalog.invalidateSkills()
       // This loads the whole catalog: a reload still waiting or in flight is superseded and must not write over it.
       this.reloads.cancel()
+      this.cancelMovedRefresh()
       await Promise.all([
-        this.loadSessions(),
+        this.loadSessions({ unscopedFallback: opts.unscopedFallback }),
         this.loadPending(client),
         this.loadCatalog(client),
         this.loadShells(client),
@@ -967,14 +1026,32 @@ export class Controller {
   }
 
   /**
+   * Re-resolve the folder's server location/project and reload its session lists. Used by the VS Code sessions pane
+   * refresh button so a git init/remote change heals without reloading the window.
+   */
+  async refreshSessions(opts: { unscopedFallback?: boolean } = {}): Promise<void> {
+    const client = this.client
+    if (!client) return
+    try {
+      await this.resolveDirectory(client, true)
+      this.cancelMovedRefresh()
+      await this.loadSessions({ unscopedFallback: opts.unscopedFallback ?? true })
+      this.emitNow()
+    } catch (e) {
+      this.opts.log?.(`Refreshing sessions failed for ${this.opts.directory}: ${message(e)}`)
+    }
+  }
+
+  /**
    * Ask the server how it spells this folder. Session lists filter on the exact stored path, so on Windows a
    * `d:\\Work` from VS Code would miss sessions stored under `D:\\Work`. Older servers without `location.get` keep the
    * workspace path.
    */
-  private async resolveDirectory(client: OpenCodeClient): Promise<void> {
-    if (!this.opts.directory || this.serverDirectory) return
+  private async resolveDirectory(client: OpenCodeClient, force = false): Promise<void> {
+    if (!this.opts.directory || (!force && this.serverDirectory)) return
     try {
       const info = await client.location.get({ location: { directory: this.opts.directory } })
+      if (this.client !== client) return
       // Prefer the project's spelling: a server can echo VS Code's `d:\…` while the project and its older sessions are
       // stored under `D:\…` (seen on Windows, 2026-11-06). New sessions then join the old ones.
       const project = info?.project
@@ -983,10 +1060,65 @@ export class Controller {
       } else if (typeof info?.directory === "string" && sameDirectory(info.directory, this.opts.directory)) {
         this.serverDirectory = info.directory
       }
-      if (typeof project?.id === "string" && project.id) this.projectID = project.id
+      const locProjectID = typeof project?.id === "string" && project.id ? project.id : undefined
+      // If sessions already revealed a newer projectID while location.get still returns the same stale id, keep the
+      // adopted projectID; only overwrite when no projectID is known yet or location.get itself reports a new change.
+      if (locProjectID && (!this.projectID || (this.lastLocationProjectID !== undefined && locProjectID !== this.lastLocationProjectID))) {
+        this.setProjectID(locProjectID, "location.get")
+      }
+      if (locProjectID) this.lastLocationProjectID = locProjectID
       this.opts.log?.(`Folder ${this.opts.directory} → server location ${info?.directory ?? "?"} (project ${info?.project?.id ?? "?"} at ${info?.project?.directory ?? "?"})`)
     } catch (e) {
       this.opts.log?.(`location.get failed for ${this.opts.directory}: ${message(e)}. Using the folder path as is.`)
+    }
+  }
+
+  private setProjectID(next: string | undefined, reason: string): void {
+    const id = typeof next === "string" && next ? next : undefined
+    if (!id || id === this.projectID) return
+    const prev = this.projectID
+    this.projectID = id
+    if (prev) this.opts.log?.(`Folder ${this.opts.directory} project changed: ${prev} → ${id} (${reason})`)
+    this.opts.onProjectID?.(id)
+  }
+
+  private adoptProjectID(sessions: readonly SessionInfo[]): void {
+    let newest: SessionInfo | undefined
+    for (const s of sessions) {
+      if (typeof s.projectID !== "string" || !s.projectID) continue
+      if (!newest || (s.time?.updated ?? 0) > (newest.time?.updated ?? 0)) newest = s
+    }
+    if (newest) this.setProjectID(newest.projectID, "session.list")
+  }
+
+  private scheduleMovedRefresh(): void {
+    this.movedPending = true
+    if (this.movedTimer) clearTimeout(this.movedTimer)
+    this.movedTimer = setTimeout(() => {
+      this.movedTimer = undefined
+      void this.runMovedRefresh()
+    }, SESSION_MOVED_MS)
+  }
+
+  private cancelMovedRefresh(): void {
+    this.movedEpoch++
+    this.movedPending = false
+    if (this.movedTimer) clearTimeout(this.movedTimer)
+    this.movedTimer = undefined
+  }
+
+  private async runMovedRefresh(): Promise<void> {
+    if (this.movedRunning || !this.movedPending || !this.client) return
+    this.movedPending = false
+    this.movedRunning = true
+    const epoch = this.movedEpoch
+    try {
+      await this.loadSessions()
+    } catch (e) {
+      this.opts.log?.(`Refreshing sessions after move failed for ${this.opts.directory}: ${message(e)}`)
+    } finally {
+      this.movedRunning = false
+      if (this.movedPending && !this.movedTimer && this.movedEpoch === epoch && this.client) this.scheduleMovedRefresh()
     }
   }
 
@@ -1044,53 +1176,100 @@ export class Controller {
     return withinDirectory(directory, this.dir) || withinDirectory(directory, this.opts.directory)
   }
 
-  private async loadSessions(): Promise<void> {
+  private async fetchListedSessions(
+    client: OpenCodeClient,
+    projectID: string | undefined,
+    opts: { archived?: boolean; unscopedFallback?: boolean } = {},
+  ): Promise<{ matched: SessionInfo[]; merged: SessionInfo[]; scopedData: SessionInfo[]; byDirData?: SessionInfo[]; usedUnscoped: boolean }> {
+    const scope = projectID ? { project: projectID } : { directory: this.dir }
+    const archivedFilter = opts.archived ? { archived: true } : {}
+    const [scoped, byDir] = await Promise.all([
+      client.session.list({ ...scope, ...archivedFilter, parentID: null, limit: 200 }),
+      projectID ? client.session.list({ directory: this.dir, ...archivedFilter, parentID: null, limit: 200 }).catch(() => undefined) : undefined,
+    ])
+    let merged = mergeSessions(scoped.data, byDir?.data)
+    let matched = merged.filter((s) => isRoot(s) && this.isListed(s.location?.directory))
+    let usedUnscoped = false
+    // Unscoped fallback avoids expensive 200-session dumps on empty POSIX folders during normal syncs; Windows path
+    // casing and explicit manual refresh still recover via unscoped listing when scoped lookups return nothing.
+    if (matched.length === 0 && (isWindowsPath(this.dir) || opts.unscopedFallback)) {
+      const unscoped = await client.session.list({ ...archivedFilter, parentID: null, limit: 200 })
+      merged = mergeSessions(merged, unscoped.data)
+      matched = merged.filter((s) => isRoot(s) && this.isListed(s.location?.directory))
+      usedUnscoped = true
+    }
+    return { matched, merged, scopedData: scoped.data, byDirData: byDir?.data, usedUnscoped }
+  }
+
+  private async loadSessions(opts: { unscopedFallback?: boolean } = {}): Promise<void> {
     const client = this.client
     if (!client) return
-    // By project when known (all spellings of the folder, like the OpenCode web app), filtered to this folder below.
-    const scope = this.projectID ? { project: this.projectID } : { directory: this.dir }
-    const [scoped, active, all] = await Promise.all([
-      client.session.list({ ...scope, parentID: null, limit: 200 }),
+    const seq = ++this.loadSessionsSeq
+    const previousProjectID = this.projectID
+    const unscopedFallback = opts.unscopedFallback ?? false
+    const scope = previousProjectID ? { project: previousProjectID } : { directory: this.dir }
+    const [activeResult, active, all, archivedResult] = await Promise.all([
+      this.fetchListedSessions(client, previousProjectID, { unscopedFallback }),
       client.session.active(),
       // Children (workers) of any of this project's sessions. One extra list, because the server has no children-only
       // endpoint and a running worker is always recent; without it an idle parent looks finished while its workers run.
       client.session.list({ ...scope, limit: 200 }).catch(() => undefined),
+      this.showArchived ? this.fetchListedSessions(client, previousProjectID, { archived: true, unscopedFallback }) : undefined,
     ])
-    let roots = scoped
-    let children = all
-    // The server filters on the exact stored path. On Windows its spelling can still differ (drive letter case, an
-    // older server without `location.get`), so look through the newest sessions of every folder instead.
-    if (roots.data.length === 0 && isWindowsPath(this.dir)) {
-      roots = await client.session.list({ parentID: null, limit: 200 })
-      children = await client.session.list({ limit: 200 }).catch(() => undefined)
+    if (this.client !== client || seq !== this.loadSessionsSeq) return
+
+    let children = all?.data
+    if (activeResult.usedUnscoped) {
+      const unscopedChildren = await client.session.list({ limit: 200 }).catch(() => undefined)
+      if (this.client !== client || seq !== this.loadSessionsSeq) return
+      if (unscopedChildren) children = mergeSessions(children, unscopedChildren.data)
     }
-    this.sessions = this.sort(roots.data.filter((s) => isRoot(s) && this.isListed(s.location.directory)))
+
+    this.sessions = this.sort(activeResult.matched)
+    if (archivedResult) this.archived = this.sort(archivedResult.matched)
+    // Adopt projectID once across active + archived sessions so newer archived sessions cannot flip projectID twice.
+    this.adoptProjectID(archivedResult ? [...this.sessions, ...this.archived] : this.sessions)
+
+    const adoptedNewProject = !!this.projectID && this.projectID !== previousProjectID
+    const hasWorktreeSession = activeResult.matched.some((s) => !sameDirectory(s.location?.directory, this.dir))
+    // When previousProjectID was undefined, `all` already queried `{ directory: this.dir }`; only fetch project-scoped
+    // children if projectID changed from a prior projectID or if sessions live in nested worktrees.
+    if (adoptedNewProject && !activeResult.usedUnscoped && (previousProjectID !== undefined || hasWorktreeSession)) {
+      const updatedChildren = await client.session.list({ project: this.projectID, limit: 200 }).catch(() => undefined)
+      if (this.client !== client || seq !== this.loadSessionsSeq) return
+      if (updatedChildren) children = mergeSessions(children, updatedChildren.data)
+    } else if (activeResult.byDirData && activeResult.byDirData.some((s) => isRoot(s) && this.isListed(s.location?.directory) && !activeResult.scopedData.some((p) => p.id === s.id))) {
+      const dirChildren = await client.session.list({ directory: this.dir, limit: 200 }).catch(() => undefined)
+      if (this.client !== client || seq !== this.loadSessionsSeq) return
+      if (dirChildren) children = mergeSessions(children, dirChildren.data)
+    }
+
     // A transient error keeps the previous map rather than dropping every indicator.
     if (children) {
       const listed = new Set(this.sessions.map((s) => s.id))
       const next = new Map<string, string>()
-      for (const s of children.data) if (s.parentID && listed.has(s.parentID)) next.set(s.id, s.parentID)
+      for (const s of children) if (s.parentID && listed.has(s.parentID)) next.set(s.id, s.parentID)
       this.workerChildren = next
     }
-    const others = [...new Set(roots.data.filter((s) => !this.isListed(s.location?.directory)).map((s) => s.location?.directory))]
+    const others = [...new Set(activeResult.merged.filter((s) => !this.isListed(s.location?.directory)).map((s) => s.location?.directory))]
     this.opts.log?.(
-      `Sessions: ${this.sessions.length} for this folder of ${roots.data.length} listed for ${this.projectID ? `project ${this.projectID}` : this.dir}${others.length ? `; other folders: ${others.slice(0, 5).join(", ")}` : ""}`,
+      `Sessions: ${this.sessions.length} for this folder of ${activeResult.merged.length} listed for ${this.projectID ? `project ${this.projectID}` : this.dir}${others.length ? `; other folders: ${others.slice(0, 5).join(", ")}` : ""}`,
     )
     this.running = new Set(
       Object.keys(active).filter((id) => this.sessions.some((s) => s.id === id) || this.children.has(id) || this.workerChildren.has(id) || this.running.has(id) || id === this.currentSessionID),
     )
     this.runningTick++
     this.sessionsLoaded = true
-    if (this.showArchived) await this.loadArchived()
     this.emit()
   }
 
-  private async loadArchived(): Promise<void> {
+  private async loadArchived(opts: { unscopedFallback?: boolean } = {}): Promise<void> {
     const client = this.client
     if (!client) return
-    const scope = this.projectID ? { project: this.projectID } : { directory: this.dir }
-    const res = await client.session.list({ ...scope, parentID: null, archived: true, limit: 200 })
-    this.archived = this.sort(res.data.filter((s) => isRoot(s) && this.isListed(s.location.directory)))
+    const result = await this.fetchListedSessions(client, this.projectID, { archived: true, unscopedFallback: opts.unscopedFallback })
+    if (this.client !== client) return
+    this.archived = this.sort(result.matched)
+    this.adoptProjectID([...this.sessions, ...this.archived])
   }
 
   private async loadPending(client: OpenCodeClient): Promise<void> {
@@ -1338,7 +1517,7 @@ export class Controller {
           this.emitNow()
           return
         case "refresh":
-          return await this.sync()
+          return await this.sync({ force: true, unscopedFallback: true })
         case "dismissError":
           this.emitNow()
           return
@@ -1970,4 +2149,17 @@ function readDefaultAgent(config: unknown): string | undefined {
     if (typeof v === "string" && v) return v
   }
   return undefined
+}
+
+/** Merge session lists by id, keeping the most recently updated record when both contain the same session. */
+function mergeSessions(...lists: Array<readonly SessionInfo[] | undefined>): SessionInfo[] {
+  const byID = new Map<string, SessionInfo>()
+  for (const list of lists) {
+    if (!list) continue
+    for (const s of list) {
+      const existing = byID.get(s.id)
+      if (!existing || (s.time?.updated ?? 0) >= (existing.time?.updated ?? 0)) byID.set(s.id, s)
+    }
+  }
+  return [...byID.values()]
 }

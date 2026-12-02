@@ -223,7 +223,7 @@
     if (overlay) onclose()
   }
 
-  /** Refresh redraws from the lists the host already holds; it never adds server calls of its own. */
+  /** Refresh asks the host to re-resolve and reload session lists from the server, or syncs this controller. */
   function refresh(): void {
     if (store.bridge.refreshSessions) store.bridge.refreshSessions()
     else store.dispatch({ type: "refresh" })
